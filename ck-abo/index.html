@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Promptuno · Abo für Meldungen einrichten</title>
+<style>
+body{margin:0;background:#fffdf7;color:#173b3a;font:17px/1.5 -apple-system,system-ui,"Segoe UI",sans-serif}
+main{max-width:640px;margin:0 auto;padding:28px 18px}
+h1{font-size:24px;margin:0 0 8px}
+.leise{color:#4d6463;font-size:15px}
+button{font:700 17px system-ui;min-height:48px;padding:0 22px;border-radius:999px;border:0;background:#173b3a;color:#fff;cursor:pointer;margin:14px 0}
+pre{white-space:pre-wrap;background:#eef5f2;border-radius:10px;padding:12px;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<h1>Promptuno: Abo für Meldungen</h1>
+<p class="leise">Einmalige Einrichtung in der Entwicklungsumgebung von CloudKit. Danach nimmt Production das Abo der App an.</p>
+<p id="st">Schritt 1: Den API-Schlüssel aus der CloudKit-Konsole hier einfügen.</p>
+<p><input id="tok" type="password" autocomplete="off" placeholder="API-Schlüssel einfügen" style="width:100%;font:16px system-ui;padding:12px;border:2px solid #cfdcd8;border-radius:10px;box-sizing:border-box"></p>
+<button id="weiter">Weiter</button>
+<div id="apple-sign-in-button"></div>
+<div id="apple-sign-out-button"></div>
+<button id="go" hidden>Abo anlegen</button>
+<pre id="log"></pre>
+</main>
+<script src="https://cdn.apple-cloudkit.com/ck/2/cloudkit.js"></script>
+<script>
+const st = document.getElementById('st'), go = document.getElementById('go'), logEl = document.getElementById('log');
+const log = t => { logEl.textContent += t + '\n'; };
+let c, db;
+function angemeldet(u) { st.textContent = 'Angemeldet als ' + u.userRecordName + '. Schritt 3: Claude tippt „Abo anlegen“.'; go.hidden = false; }
+document.getElementById('weiter').onclick = () => {
+  const apiToken = document.getElementById('tok').value.trim();
+  if (!apiToken) { st.textContent = 'Bitte zuerst den Schlüssel einfügen.'; return; }
+  CloudKit.configure({ containers: [{
+    containerIdentifier: 'iCloud.de.promptuno.app',
+    apiTokenAuth: { apiToken, persist: false },
+    environment: 'development'
+  }] });
+  c = CloudKit.getDefaultContainer();
+  db = c.publicCloudDatabase;
+  document.getElementById('tok').value = '';
+  document.getElementById('tok').parentElement.hidden = true;
+  document.getElementById('weiter').hidden = true;
+  c.setUpAuth().then(u => {
+    if (u) angemeldet(u);
+    else { st.textContent = 'Schritt 2: Unten auf „Sign in with Apple ID“ tippen und mit deiner Apple-ID anmelden.'; c.whenUserSignsIn().then(angemeldet); }
+  }).catch(e => { st.textContent = 'Fehler beim Start: ' + (e.ckErrorCode || '') + ' ' + (e.reason || e.message); });
+};
+go.onclick = async () => {
+  go.disabled = true;
+  try {
+    // Gleich wie in der App: Art Meldung, alle Datensätze, bei Neuanlage
+    const r = await db.saveSubscriptions({
+      subscriptionID: 'meldungen-neu',
+      subscriptionType: 'query',
+      query: { recordType: 'Meldung' },
+      firesOn: ['create'],
+      notificationInfo: { alertBody: 'Neue Meldung', shouldBadge: true, soundName: 'default' }
+    });
+    if (r.hasErrors) log('Fehler: ' + JSON.stringify(r.errors));
+    else log('Abo angelegt: ' + r.subscriptions.map(s => s.subscriptionID).join(', '));
+  } catch (e) {
+    log('Fehler ' + (e.ckErrorCode || '') + ': ' + (e.reason || e.message));
+  }
+  go.disabled = false;
+};
+</script>
+</body>
+</html>
