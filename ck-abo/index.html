@@ -32,12 +32,10 @@ const st = document.getElementById('st'), go = document.getElementById('go'), lo
 const log = t => { logEl.textContent += t + '\n'; };
 let c, db;
 function angemeldet(u) { st.textContent = 'Angemeldet als ' + u.userRecordName + '. Schritt 3: Claude tippt „Abo anlegen“.'; go.hidden = false; }
-document.getElementById('weiter').onclick = () => {
-  const apiToken = document.getElementById('tok').value.trim();
-  if (!apiToken) { st.textContent = 'Bitte zuerst den Schlüssel einfügen.'; return; }
+function starten(apiToken) {
   CloudKit.configure({ containers: [{
     containerIdentifier: 'iCloud.de.promptuno.app',
-    apiTokenAuth: { apiToken, persist: false },
+    apiTokenAuth: { apiToken, persist: true },
     environment: 'development'
   }] });
   c = CloudKit.getDefaultContainer();
@@ -47,8 +45,17 @@ document.getElementById('weiter').onclick = () => {
   document.getElementById('weiter').hidden = true;
   c.setUpAuth().then(u => {
     if (u) angemeldet(u);
-    else { st.textContent = 'Schritt 2: Unten auf „Sign in with Apple ID“ tippen und mit deiner Apple-ID anmelden.'; c.whenUserSignsIn().then(angemeldet); }
+    else { st.textContent = 'Schritt 2: Unten auf „Sign in with Apple ID“ tippen und mit deiner Apple-ID anmelden. Danach kommst du hierher zurück.'; c.whenUserSignsIn().then(angemeldet); }
   }).catch(e => { st.textContent = 'Fehler beim Start: ' + (e.ckErrorCode || '') + ' ' + (e.reason || e.message); });
+}
+// Der Schlüssel bleibt nur in diesem Tab (sessionStorage), damit die Seite nach der Anmeldung bei Apple weiß, womit sie arbeitet.
+let gemerkt = null; try { gemerkt = sessionStorage.getItem('ckabo-tok'); } catch (e) {}
+if (gemerkt) starten(gemerkt);
+document.getElementById('weiter').onclick = () => {
+  const apiToken = document.getElementById('tok').value.trim();
+  if (!apiToken) { st.textContent = 'Bitte zuerst den Schlüssel einfügen.'; return; }
+  try { sessionStorage.setItem('ckabo-tok', apiToken); } catch (e) {}
+  starten(apiToken);
 };
 go.onclick = async () => {
   go.disabled = true;
